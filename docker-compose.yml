@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:13
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 1234
+      POSTGRES_DB: db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:6-alpine
+    ports:
+      - "6379:6379"
+
+  parser_app:
+    build: ./parser_app
+    ports:
+      - "8004:8004"
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://postgres:1234@db:5432/db
+    depends_on:
+      - db
+
+  fastapi_app:
+    build: ./fastapi_app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - parser_app
+      - db
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://postgres:1234@db:5432/db
+    volumes:
+      - fastapi_app_data:/app
+
+  celery_worker:
+    build: ./celery_worker
+    command: celery -A app.celery_worker worker --loglevel=info
+    depends_on:
+      - redis
+      - fastapi_app
+    volumes:
+      - celery_worker_data:/app
+
+volumes:
+  postgres_data:
+  fastapi_app_data:
+  celery_worker_data:
